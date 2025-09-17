@@ -42,8 +42,9 @@ type Scanner struct {
 }
 
 type oracleMeta struct {
-	Name    string
-	Address string
+	Name     string
+	Address  string
+	Decimals int
 }
 
 // New creates a scanner using the provided config, RPC pool and persistence store.
@@ -67,7 +68,7 @@ func New(cfg *config.Config, store storage.ProcessedTxStore, logger *log.Logger)
 				continue
 			}
 			addr := strings.ToLower(oracle.Address)
-			lookup[addr] = oracleMeta{Name: oracle.Name, Address: addr}
+			lookup[addr] = oracleMeta{Name: oracle.Name, Address: addr, Decimals: oracle.Decimals}
 		}
 	}
 	if len(lookup) == 0 {
@@ -211,6 +212,7 @@ func (s *Scanner) processBlock(ctx context.Context, endpoint *Endpoint, number u
 			Hash:           tx.Hash,
 			OracleName:     oracle.Name,
 			OracleAddress:  oracle.Address,
+			Decimals:       oracle.Decimals,
 			BlockNumber:    block.Number,
 			BlockHash:      block.Hash,
 			TransactionIdx: uint(idx),
@@ -296,6 +298,35 @@ func matchesSelector(got []byte, expected []byte) bool {
 		}
 	}
 	return true
+}
+
+// ProcessBlock fetches and processes a specific block number once using the next available endpoint.
+// It is intended for manual backfills or integration tests where a single block needs to be scanned on demand.
+func (s *Scanner) ProcessBlock(ctx context.Context, number uint64) error {
+	available := s.rpcPool.Snapshot()
+	if len(available) == 0 {
+		return errors.New("no RPC endpoints available")
+	}
+	tried := make(map[string]struct{}, len(available))
+	var lastErr error
+	for len(tried) < len(available) {
+		endpoint := s.rpcPool.Next()
+		if endpoint == nil {
+			break
+		}
+		if _, seen := tried[endpoint.Name]; seen {
+			break
+		}
+		lastErr = s.processBlock(ctx, endpoint, number)
+		if lastErr == nil {
+			return nil
+		}
+		tried[endpoint.Name] = struct{}{}
+	}
+	if lastErr == nil {
+		return errors.New("no RPC endpoints available")
+	}
+	return lastErr
 }
 
 func decodeInt256(data []byte) (*big.Int, error) {

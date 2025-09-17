@@ -23,6 +23,7 @@ func TestSQLiteStoreMarkAndLookup(t *testing.T) {
 		Hash:           "0xabc123",
 		OracleName:     "mHYPER",
 		OracleAddress:  "0x43881b05c3be68b2d33eb70addf9f666c5005f68",
+		Decimals:       8,
 		BlockNumber:    123,
 		BlockHash:      "0xblockhash",
 		TransactionIdx: 2,

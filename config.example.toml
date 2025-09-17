@@ -52,7 +52,7 @@ max_rps = 6
 name = "midas.app"
 description = "Midas 应用主力资产预言机"
 enabled = true
-default_rpc = "drpc"
+default_rpc = "publicnode"
 
   [[projects.oracles]]
   name = "mHYPER"

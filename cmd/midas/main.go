@@ -13,12 +13,13 @@ import (
 	"syscall"
 
 	"midas-price-alerts/internal/config"
+	"midas-price-alerts/internal/messaging"
 	"midas-price-alerts/internal/scanner"
 	"midas-price-alerts/internal/storage"
 )
 
 func main() {
-	cfgPath := flag.String("config", "config.example.toml", "path to configuration file")
+	cfgPath := flag.String("config", "config.toml", "path to configuration file")
 	flag.Parse()
 
 	cfg, err := config.Load(*cfgPath)
@@ -30,9 +31,9 @@ func main() {
 		log.Fatalf("ensure storage directory: %v", err)
 	}
 
-	ctx := context.Background()
+	baseCtx := context.Background()
 
-	store, err := storage.NewSQLiteStore(ctx, cfg.Storage.DSN)
+	store, err := storage.NewSQLiteStore(baseCtx, cfg.Storage.DSN)
 	if err != nil {
 		log.Fatalf("open sqlite store: %v", err)
 	}
@@ -49,10 +50,20 @@ func main() {
 		log.Fatalf("init scanner: %v", err)
 	}
 
-	reportConfigSummary(cfg)
+	telegramEnabled := reportConfigSummary(cfg)
 
 	runCtx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
+
+	if telegramEnabled {
+		dispatcherLogger := log.New(os.Stdout, "[dispatcher] ", log.LstdFlags|log.Lmsgprefix)
+		sender := messaging.NewTelegramSender(cfg.Messaging.Telegram.BotToken, cfg.Messaging.Telegram.ChannelID)
+		dispatcher := messaging.NewDispatcher(store, sender, dispatcherLogger)
+		go dispatcher.Run(runCtx)
+		logger.Println("telegram dispatcher started")
+	} else {
+		logger.Println("telegram alerts disabled; updates will remain queued")
+	}
 
 	logger.Println("starting scanner; press Ctrl+C to exit")
 	if err := scannerSvc.Run(runCtx); err != nil && !errors.Is(err, context.Canceled) {
@@ -61,7 +72,7 @@ func main() {
 	logger.Println("scanner stopped")
 }
 
-func reportConfigSummary(cfg *config.Config) {
+func reportConfigSummary(cfg *config.Config) bool {
 	totalOracles := 0
 	for _, project := range cfg.Projects {
 		totalOracles += len(project.Oracles)
@@ -73,21 +84,30 @@ func reportConfigSummary(cfg *config.Config) {
 	fmt.Printf("Oracles: %d\n", totalOracles)
 
 	tg := cfg.Messaging.Telegram
-	if tg.BotToken == "" && tg.BotTokenEnv != "" {
-		if token := strings.TrimSpace(os.Getenv(tg.BotTokenEnv)); token == "" {
-			fmt.Fprintln(os.Stderr, "warning: telegram bot token missing; alerts will be disabled")
+	botToken := strings.TrimSpace(tg.BotToken)
+	channelID := strings.TrimSpace(tg.ChannelID)
+
+	enabled := botToken != "" && channelID != ""
+	fmt.Printf("Telegram alerts enabled: %t\n", enabled)
+
+	if !enabled {
+		if botToken == "" {
+			if tg.BotTokenEnv != "" && strings.TrimSpace(os.Getenv(tg.BotTokenEnv)) == "" {
+				fmt.Fprintln(os.Stderr, "warning: telegram bot token missing; alerts will be disabled")
+			} else if tg.BotTokenEnv == "" {
+				fmt.Fprintln(os.Stderr, "warning: telegram bot token missing; alerts will be disabled")
+			}
 		}
-	} else if tg.BotToken == "" {
-		fmt.Fprintln(os.Stderr, "warning: telegram bot token missing; alerts will be disabled")
+		if channelID == "" {
+			if tg.ChannelIDEnv != "" && strings.TrimSpace(os.Getenv(tg.ChannelIDEnv)) == "" {
+				fmt.Fprintln(os.Stderr, "warning: telegram channel id missing; alerts will be disabled")
+			} else if tg.ChannelIDEnv == "" {
+				fmt.Fprintln(os.Stderr, "warning: telegram channel id missing; alerts will be disabled")
+			}
+		}
 	}
 
-	if tg.ChannelID == "" && tg.ChannelIDEnv != "" {
-		if id := strings.TrimSpace(os.Getenv(tg.ChannelIDEnv)); id == "" {
-			fmt.Fprintln(os.Stderr, "warning: telegram channel id missing; alerts will be disabled")
-		}
-	} else if tg.ChannelID == "" {
-		fmt.Fprintln(os.Stderr, "warning: telegram channel id missing; alerts will be disabled")
-	}
+	return enabled
 }
 
 func ensureDataDir(dsn string) error {

@@ -22,6 +22,7 @@ type ProcessedTx struct {
 	Hash           string
 	OracleName     string
 	OracleAddress  string
+	Decimals       int
 	BlockNumber    uint64
 	BlockHash      string
 	TransactionIdx uint

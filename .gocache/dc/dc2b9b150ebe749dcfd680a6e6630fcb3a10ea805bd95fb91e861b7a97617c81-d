@@ -1,0 +1,24 @@
+# test log
+open ../../config.example.toml
+getenv APP_NAME
+getenv APP
+getenv APP_POLL_INTERVAL
+getenv APP
+getenv APP_MAX_BLOCK_LAG
+getenv APP
+getenv STORAGE_DSN
+getenv STORAGE
+getenv PROJECTS
+getenv MESSAGING_TELEGRAM_BOT_TOKEN_ENV
+getenv MESSAGING
+getenv MESSAGING_TELEGRAM
+getenv MESSAGING_TELEGRAM_RETRY
+getenv MESSAGING
+getenv MESSAGING_TELEGRAM
+getenv RPC_ENDPOINTS
+getenv RPC
+getenv MESSAGING_TELEGRAM_CHANNEL_ID_ENV
+getenv MESSAGING
+getenv MESSAGING_TELEGRAM
+getenv TELEGRAM_BOT_TOKEN
+getenv TELEGRAM_CHAT_ID

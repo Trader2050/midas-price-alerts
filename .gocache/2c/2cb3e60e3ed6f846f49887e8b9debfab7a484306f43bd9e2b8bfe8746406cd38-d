@@ -1,0 +1,4 @@
+./sqlite.go
+./storage.go
+./store.go
+./sqlite_test.go

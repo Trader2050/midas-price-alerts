@@ -1,0 +1,6 @@
+./hex.go
+./rpc_client.go
+./rpc_pool.go
+./rpc_types.go
+./scanner.go
+./scanner_test.go

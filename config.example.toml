@@ -79,6 +79,6 @@ default_rpc = "drpc"
   enabled = true
 
 [messaging.telegram]
-bot_token = ""
-channel_id = ""
+bot_token_env = "TELEGRAM_BOT_TOKEN"
+channel_id_env = "TELEGRAM_CHAT_ID"
 retry = 3

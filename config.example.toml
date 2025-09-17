@@ -1,0 +1,84 @@
+[app]
+name = "midas-price-alerts"
+poll_interval = "15s"            # 默认轮询间隔
+max_block_lag = 12               # 容忍的区块滞后
+
+[storage]
+dsn = "file:data/midas.db"
+
+[[rpc.endpoints]]
+name = "drpc"
+url = "https://eth.drpc.org"
+weight = 1
+max_rps = 6
+
+[[rpc.endpoints]]
+name = "omniatech"
+url = "https://endpoints.omniatech.io/v1/eth/mainnet/public"
+weight = 1
+max_rps = 6
+
+[[rpc.endpoints]]
+name = "publicnode"
+url = "https://ethereum.publicnode.com"
+weight = 1
+max_rps = 6
+
+[[rpc.endpoints]]
+name = "flashbots"
+url = "https://rpc.flashbots.net"
+weight = 1
+max_rps = 6
+
+[[rpc.endpoints]]
+name = "onerpc"
+url = "https://1rpc.io/eth"
+weight = 1
+max_rps = 6
+
+[[rpc.endpoints]]
+name = "llama"
+url = "https://eth.llamarpc.com"
+weight = 1
+max_rps = 6
+
+[[rpc.endpoints]]
+name = "mevblocker"
+url = "https://rpc.mevblocker.io"
+weight = 1
+max_rps = 6
+
+[[projects]]
+name = "midas.app"
+description = "Midas 应用主力资产预言机"
+enabled = true
+default_rpc = "drpc"
+
+  [[projects.oracles]]
+  name = "mHYPER"
+  address = "0x43881B05C3BE68B2d33eb70aDdF9F666C5005f68"
+  decimals = 8
+  enabled = true
+
+  [[projects.oracles]]
+  name = "mMEV"
+  address = "0x5f09Aff8B9b1f488B7d1bbaD4D89648579e55d61"
+  decimals = 8
+  enabled = true
+
+  [[projects.oracles]]
+  name = "mEDGE"
+  address = "0x698dA5D987a71b68EbF30C1555cfd38F190406b7"
+  decimals = 8
+  enabled = true
+
+  [[projects.oracles]]
+  name = "mAPOLLO"
+  address = "0x84303e5568C7B167fa4fEBc6253CDdfe12b7Ee4B"
+  decimals = 8
+  enabled = true
+
+[messaging.telegram]
+bot_token = ""
+channel_id = ""
+retry = 3

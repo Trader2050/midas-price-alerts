@@ -7,12 +7,6 @@ max_block_lag = 12               # 容忍的区块滞后
 dsn = "file:data/midas.db"
 
 [[rpc.endpoints]]
-name = "drpc"
-url = "https://eth.drpc.org"
-weight = 1
-max_rps = 6
-
-[[rpc.endpoints]]
 name = "omniatech"
 url = "https://endpoints.omniatech.io/v1/eth/mainnet/public"
 weight = 1

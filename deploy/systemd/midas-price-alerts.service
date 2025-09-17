@@ -1,0 +1,17 @@
+[Unit]
+Description=Midas Price Alerts Oracle Scanner
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=/opt/midas-price-alerts
+ExecStart=/opt/midas-price-alerts/bin/midas --config /opt/midas-price-alerts/config/config.toml
+EnvironmentFile=-/opt/midas-price-alerts/config/telegram.env
+Restart=on-failure
+RestartSec=5
+# Uncomment and set a non-root user once created, e.g. User=midas
+# User=midas
+
+[Install]
+WantedBy=multi-user.target

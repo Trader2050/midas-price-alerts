@@ -34,6 +34,13 @@
 
 可参考仓库中的 `config.example.toml`，结合各预言机参数和 RPC 限额调整配置后再启动服务。
 
+### 原生部署（服务器）
+
+1. 在仓库根目录执行 `./scripts/install_native.sh`，脚本会复制 `config.example.toml`、收集 Telegram 凭据并编译可执行文件到 `bin/`。
+2. 检查并根据需要编辑 `config/config.toml`（尤其是 RPC endpoint 和监控资产列表）。
+3. 前台运行：`./scripts/run.sh`；需要后台常驻可结合 `screen/tmux` 或下述 systemd 模板。
+4. 如需开机自启，可参考 `deploy/systemd/midas-price-alerts.service`，将仓库同步到 `/opt/midas-price-alerts` 后，复制该文件到 `/etc/systemd/system/` 并执行 `sudo systemctl enable --now midas-price-alerts`。
+
 ## 路线图想法
 
 - ✅ 明确 v0 版本的 Watcher 功能范围。

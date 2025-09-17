@@ -3,3 +3,5 @@ config.toml
 data/
 *.log
 .gocache
+config/config.toml
+config/telegram.env

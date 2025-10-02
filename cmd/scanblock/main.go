@@ -4,21 +4,21 @@ import (
 	"context"
 	"flag"
 	"log"
-	"os"
-	"path/filepath"
-	"strings"
-	"time"
-
 	"midas-price-alerts/internal/config"
 	"midas-price-alerts/internal/messaging"
 	"midas-price-alerts/internal/scanner"
 	"midas-price-alerts/internal/storage"
+	"os"
+	"os/signal"
+	"path/filepath"
+	"strings"
+	"syscall"
+	"time"
 )
 
 func main() {
-	cfgPath := flag.String("config", "config.toml", "path to configuration file")
+	cfgPath := flag.String("config", "./config/config.toml", "path to configuration file")
 	blockNumber := flag.Uint64("block", 0, "block number to scan (required)")
-	runDispatcher := flag.Bool("dispatch", true, "run telegram dispatcher after scanning")
 	flag.Parse()
 
 	if *blockNumber == 0 {
@@ -44,6 +44,13 @@ func main() {
 		_ = store.Close()
 	}()
 
+	runCtx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	dispatcherLogger := log.New(os.Stdout, "[dispatcher] ", log.LstdFlags|log.Lmsgprefix)
+	sender := messaging.NewTelegramSender(cfg.Messaging.Telegram.BotToken, cfg.Messaging.Telegram.ChannelID)
+	dispatcher := messaging.NewDispatcher(store, sender, dispatcherLogger)
+	go dispatcher.Run(runCtx)
+	time.Sleep(1 * time.Second)
 	logger := log.New(os.Stdout, "[scanblock] ", log.LstdFlags|log.Lmsgprefix)
 
 	scannerSvc, err := scanner.New(cfg, store, logger)
@@ -55,51 +62,7 @@ func main() {
 	if err := scannerSvc.ProcessBlock(ctx, *blockNumber); err != nil {
 		log.Fatalf("process block %d: %v", *blockNumber, err)
 	}
-
-	pending, err := store.FetchPendingAlerts(ctx, 100)
-	if err != nil {
-		log.Fatalf("fetch pending alerts: %v", err)
-	}
-	logger.Printf("queued %d alerts from block %d", len(pending), *blockNumber)
-
-	if !*runDispatcher {
-		return
-	}
-
-	tg := cfg.Messaging.Telegram
-	if tg.BotToken == "" || tg.ChannelID == "" {
-		logger.Println("telegram not configured; skipping dispatcher run")
-		return
-	}
-
-	dispatcherLogger := log.New(os.Stdout, "[dispatcher] ", log.LstdFlags|log.Lmsgprefix)
-	sender := messaging.NewTelegramSender(tg.BotToken, tg.ChannelID)
-	dispatcher := messaging.NewDispatcher(
-		store,
-		sender,
-		dispatcherLogger,
-		messaging.WithBatchSize(20),
-	)
-
-	deadline := time.Now().Add(15 * time.Second)
-	for {
-		if err := dispatcher.ProcessBatch(ctx); err != nil {
-			logger.Printf("dispatcher batch error: %v", err)
-		}
-		remaining, err := store.FetchPendingAlerts(ctx, 1)
-		if err != nil {
-			logger.Printf("fetch pending alerts: %v", err)
-		}
-		if len(remaining) == 0 {
-			logger.Println("all alerts dispatched")
-			return
-		}
-		if time.Now().After(deadline) {
-			logger.Println("dispatcher deadline reached with alerts still pending")
-			return
-		}
-		time.Sleep(500 * time.Millisecond)
-	}
+	time.Sleep(20 * time.Second)
 }
 
 func ensureDataDir(dsn string) error {

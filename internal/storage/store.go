@@ -38,4 +38,5 @@ type AlertStore interface {
 	FetchPendingAlerts(ctx context.Context, limit int) ([]Alert, error)
 	MarkAlertStatus(ctx context.Context, id int64, status AlertStatus, errMsg string) error
 	RecordAlertAttempt(ctx context.Context, id int64) error
+	PreviousOracleUpdate(ctx context.Context, oracleName string, blockNumber uint64) (*OracleUpdateRecord, error)
 }

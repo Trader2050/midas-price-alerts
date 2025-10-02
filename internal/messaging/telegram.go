@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"math"
 	"math/big"
 	"net/http"
 	"net/url"
@@ -33,12 +34,12 @@ func NewTelegramSender(token, channelID string) *TelegramSender {
 }
 
 // SendAlert builds a message from the alert and posts it to Telegram.
-func (t *TelegramSender) SendAlert(ctx context.Context, alert storage.Alert) error {
+func (t *TelegramSender) SendAlert(ctx context.Context, alert storage.Alert, prev *storage.OracleUpdateRecord) error {
 	if t.token == "" || t.channelID == "" {
 		return fmt.Errorf("telegram sender misconfigured")
 	}
 
-	msg := formatAlertMessage(alert)
+	msg := formatAlertMessage(alert, prev)
 	endpoint := fmt.Sprintf("%s/bot%s/sendMessage", strings.TrimSuffix(t.baseURL, "/"), t.token)
 
 	form := url.Values{}
@@ -77,24 +78,36 @@ func (t *TelegramSender) SendAlert(ctx context.Context, alert storage.Alert) err
 	return nil
 }
 
-func formatAlertMessage(alert storage.Alert) string {
-	price := parseBigInt(alert.Price)
-	prev := parseBigInt(alert.PreviousPrice)
-	delta := new(big.Int).Sub(price, prev)
-	priceHuman := formatWithDecimals(price, alert.Decimals)
-	deltaHuman := formatWithDecimals(delta, alert.Decimals)
-	percentHuman := formatPercentage(delta, prev)
+func formatAlertMessage(alert storage.Alert, prev *storage.OracleUpdateRecord) string {
+	current := parseBigInt(alert.Price)
+	currentHuman := formatWithDecimals(current, alert.Decimals)
 
 	b := &strings.Builder{}
-	b.WriteString("*Oracle Update Detected*\n")
+	b.WriteString("*Oracle Update*\n")
 	b.WriteString(fmt.Sprintf("• Oracle: `%s`\n", escapeMarkdown(alert.OracleName)))
-	b.WriteString(fmt.Sprintf("• Address: `%s`\n", escapeMarkdown(alert.OracleAddress)))
 	b.WriteString(fmt.Sprintf("• Block: `%d`\n", alert.BlockNumber))
-	b.WriteString(fmt.Sprintf("• Price: `%s`\n", escapeMarkdown(priceHuman)))
-	b.WriteString(fmt.Sprintf("• Change: `%s`\n", escapeMarkdown(deltaHuman)))
-	if percentHuman != "" {
-		b.WriteString(fmt.Sprintf("• Change%%: `%s`\n", escapeMarkdown(percentHuman)))
+	if prev == nil {
+		b.WriteString(fmt.Sprintf("• New Price: `%s`\n", escapeMarkdown(currentHuman)))
+		b.WriteString("• Previous Price: `首次上链`\n")
+	} else {
+		previousPrice := parseBigInt(prev.Price)
+		previousHuman := formatWithDecimals(previousPrice, alert.Decimals)
+		delta := new(big.Int).Sub(current, previousPrice)
+		deltaHuman := formatWithDecimals(delta, alert.Decimals)
+		percentHuman := formatPercentage(delta, previousPrice)
+		aprHuman := formatAPR(delta, previousPrice, prev.ObservedAt, time.Unix(alert.ObservedAt, 0).UTC())
+
+		b.WriteString(fmt.Sprintf("• Old Price: `%s`\n", escapeMarkdown(previousHuman)))
+		b.WriteString(fmt.Sprintf("• New Price: `%s`\n", escapeMarkdown(currentHuman)))
+		b.WriteString(fmt.Sprintf("• Change: `%s`\n", escapeMarkdown(deltaHuman)))
+		if percentHuman != "" {
+			b.WriteString(fmt.Sprintf("• Change%%: `%s`\n", escapeMarkdown(percentHuman)))
+		}
+		if aprHuman != "" {
+			b.WriteString(fmt.Sprintf("• APR: `%s`\n", escapeMarkdown(aprHuman)))
+		}
 	}
+
 	b.WriteString(fmt.Sprintf("• Tx: [`%s`](https://etherscan.io/tx/%s)\n", alert.TxHash, alert.TxHash))
 	return b.String()
 }
@@ -172,4 +185,32 @@ func formatPercentage(delta, previous *big.Int) string {
 	ratio := new(big.Rat).SetFrac(delta, previous)
 	ratioFloat, _ := ratio.Float64()
 	return fmt.Sprintf("%+.2f%%", ratioFloat*100)
+}
+
+const secondsPerYear = 365 * 24 * 60 * 60
+
+func formatAPR(delta, previous *big.Int, prevTime, currentTime time.Time) string {
+	if previous == nil || previous.Sign() == 0 {
+		return ""
+	}
+	if currentTime.Before(prevTime) || currentTime.Equal(prevTime) {
+		return ""
+	}
+
+	elapsed := currentTime.Sub(prevTime)
+	elapsedSeconds := int64(elapsed / time.Second)
+	if elapsedSeconds <= 0 {
+		return ""
+	}
+
+	rate := new(big.Rat).SetFrac(delta, previous)
+	annualScale := new(big.Rat).SetFrac(big.NewInt(secondsPerYear), big.NewInt(elapsedSeconds))
+	annualRate := new(big.Rat).Mul(rate, annualScale)
+
+	value, _ := annualRate.Float64()
+	if math.IsNaN(value) || math.IsInf(value, 0) {
+		return ""
+	}
+
+	return fmt.Sprintf("%+.2f%%", value*100)
 }

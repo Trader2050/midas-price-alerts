@@ -97,11 +97,14 @@ func (d *Dispatcher) processBatch(ctx context.Context) error {
 		if err := d.store.RecordAlertAttempt(ctx, alert.ID); err != nil {
 			d.logger.Printf("record attempt failed for alert %d: %v", alert.ID, err)
 		}
-
+		previousOracleUpdate, err := d.store.PreviousOracleUpdate(ctx, alert.OracleName, alert.BlockNumber)
+		if err != nil {
+			d.logger.Printf("previous oracle update failed for %d: %v", alert.ID, err)
+		}
 		sendCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
-		err := d.sender.SendAlert(sendCtx, alert)
-		cancel()
 
+		err = d.sender.SendAlert(sendCtx, alert, previousOracleUpdate)
+		cancel()
 		if err != nil {
 			d.logger.Printf("send alert %d failed: %v", alert.ID, err)
 			_ = d.store.MarkAlertStatus(ctx, alert.ID, storage.AlertStatusPending, err.Error())

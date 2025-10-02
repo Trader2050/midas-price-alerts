@@ -440,3 +440,65 @@ func nullableString(s string) interface{} {
 	}
 	return s
 }
+
+// PreviousOracleUpdate returns the most recent oracle update before the given block number.
+func (s *SQLiteStore) PreviousOracleUpdate(ctx context.Context, oracleName string, blockNumber uint64) (*OracleUpdateRecord, error) {
+	if strings.TrimSpace(oracleName) == "" {
+		return nil, fmt.Errorf("oracle name cannot be empty")
+	}
+	if blockNumber == 0 {
+		return nil, nil
+	}
+
+	row := s.db.QueryRowContext(ctx, `
+	SELECT id, tx_hash, oracle_name, oracle_address, decimals, block_number, block_hash,
+	       tx_index, price, caller, gas_price, observed_at
+	FROM oracle_updates
+	WHERE oracle_name = ? AND block_number < ?
+	ORDER BY block_number DESC, id DESC
+	LIMIT 1
+	`, oracleName, blockNumber)
+
+	var (
+		rec            OracleUpdateRecord
+		txIndex        int64
+		decimals       int
+		blockNumberRaw int64
+		caller         sql.NullString
+		gasPrice       sql.NullString
+		observedAt     time.Time
+	)
+
+	if err := row.Scan(
+		&rec.ID,
+		&rec.TxHash,
+		&rec.OracleName,
+		&rec.OracleAddress,
+		&decimals,
+		&blockNumberRaw,
+		&rec.BlockHash,
+		&txIndex,
+		&rec.Price,
+		&caller,
+		&gasPrice,
+		&observedAt,
+	); err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return nil, nil
+		}
+		return nil, fmt.Errorf("query previous oracle update: %w", err)
+	}
+
+	rec.Decimals = decimals
+	rec.BlockNumber = uint64(blockNumberRaw)
+	rec.TxIndex = uint(txIndex)
+	if caller.Valid {
+		rec.Caller = caller.String
+	}
+	if gasPrice.Valid {
+		rec.GasPrice = gasPrice.String
+	}
+	rec.ObservedAt = observedAt
+
+	return &rec, nil
+}

@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"fmt"
 	"math/big"
 	"testing"
 	"time"
@@ -71,5 +72,74 @@ func assertCount(t *testing.T, db *sql.DB, table string, expect int) {
 	}
 	if count != expect {
 		t.Fatalf("table %s expected %d rows, got %d", table, expect, count)
+	}
+}
+
+func TestSQLiteStorePreviousOracleUpdate(t *testing.T) {
+	ctx := context.Background()
+	store, err := NewSQLiteStore(ctx, "file:prevoracle?mode=memory&cache=shared")
+	if err != nil {
+		t.Fatalf("NewSQLiteStore returned error: %v", err)
+	}
+	t.Cleanup(func() {
+		_ = store.Close()
+	})
+
+	base := ProcessedTx{
+		OracleName:    "Test Oracle",
+		OracleAddress: "0x1111111111111111111111111111111111111111",
+		Decimals:      8,
+		BlockHash:     "0xblock",
+		Caller:        "0xcaller",
+		GasPrice:      big.NewInt(1000),
+		ObservedAt:    time.Date(2024, 1, 1, 0, 0, 0, 0, time.UTC),
+	}
+
+	blocks := []uint64{100, 150, 220}
+	for i, block := range blocks {
+		tx := base
+		tx.Hash = fmt.Sprintf("0xtx%d", i)
+		tx.BlockNumber = block
+		tx.TransactionIdx = uint(i)
+		tx.Price = big.NewInt(int64(1_000_000_000 * (i + 1)))
+		tx.ObservedAt = base.ObservedAt.Add(time.Duration(i) * time.Hour)
+		if err := store.MarkProcessedTx(ctx, tx); err != nil {
+			t.Fatalf("MarkProcessedTx(%d) returned error: %v", block, err)
+		}
+	}
+
+	rec, err := store.PreviousOracleUpdate(ctx, "Test Oracle", 200)
+	if err != nil {
+		t.Fatalf("PreviousOracleUpdate returned error: %v", err)
+	}
+	if rec == nil {
+		t.Fatalf("expected previous update, got nil")
+	}
+	if rec.BlockNumber != 150 {
+		t.Fatalf("expected block number 150, got %d", rec.BlockNumber)
+	}
+	if rec.Price != "2000000000" {
+		t.Fatalf("unexpected price %s", rec.Price)
+	}
+
+	rec, err = store.PreviousOracleUpdate(ctx, "Test Oracle", 90)
+	if err != nil {
+		t.Fatalf("PreviousOracleUpdate returned error: %v", err)
+	}
+	if rec != nil {
+		t.Fatalf("expected nil for earlier than first block, got %+v", rec)
+	}
+
+	rec, err = store.PreviousOracleUpdate(ctx, "", 200)
+	if err == nil {
+		t.Fatalf("expected error for empty oracle name")
+	}
+
+	rec, err = store.PreviousOracleUpdate(ctx, "Other", 300)
+	if err != nil {
+		t.Fatalf("PreviousOracleUpdate returned error: %v", err)
+	}
+	if rec != nil {
+		t.Fatalf("expected nil for unknown oracle, got %+v", rec)
 	}
 }

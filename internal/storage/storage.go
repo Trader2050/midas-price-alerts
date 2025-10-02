@@ -31,3 +31,19 @@ type ProcessedTx struct {
 	GasPrice       *big.Int
 	ObservedAt     time.Time
 }
+
+// OracleUpdateRecord represents a persisted oracle update row.
+type OracleUpdateRecord struct {
+	ID            int64
+	TxHash        string
+	OracleName    string
+	OracleAddress string
+	Decimals      int
+	BlockNumber   uint64
+	BlockHash     string
+	TxIndex       uint
+	Price         string
+	Caller        string
+	GasPrice      string
+	ObservedAt    time.Time
+}

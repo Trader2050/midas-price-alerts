@@ -108,7 +108,7 @@ func formatAlertMessage(alert storage.Alert, prev *storage.OracleUpdateRecord) s
 		}
 	}
 
-	b.WriteString(fmt.Sprintf("• Tx: [`%s`](https://etherscan.io/tx/%s)\n", alert.TxHash, alert.TxHash))
+	b.WriteString(fmt.Sprintf("• Tx: [__Tx__](https://etherscan.io/tx/%s)\n", alert.TxHash))
 	return b.String()
 }
 

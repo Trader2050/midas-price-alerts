@@ -5,3 +5,6 @@ data/
 .gocache
 config/config.toml
 config/telegram.env
+bin/midas
+bin/scanblock
+bin/sendalert

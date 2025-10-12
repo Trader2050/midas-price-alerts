@@ -81,30 +81,34 @@ func (t *TelegramSender) SendAlert(ctx context.Context, alert storage.Alert, pre
 func formatAlertMessage(alert storage.Alert, prev *storage.OracleUpdateRecord) string {
 	current := parseBigInt(alert.Price)
 	currentHuman := formatWithDecimals(current, alert.Decimals)
+	currentTime := time.Unix(alert.ObservedAt, 0).UTC()
 
 	b := &strings.Builder{}
 	b.WriteString("*Oracle Update*\n")
 	b.WriteString(fmt.Sprintf("• Oracle: `%s`\n", escapeMarkdown(alert.OracleName)))
-	b.WriteString(fmt.Sprintf("• Block: `%d`\n", alert.BlockNumber))
+	//b.WriteString(fmt.Sprintf("• Block: `%d`\n", alert.BlockNumber))
 	if prev == nil {
-		b.WriteString(fmt.Sprintf("• New Price: `%s`\n", escapeMarkdown(currentHuman)))
+		b.WriteString(fmt.Sprintf("• Price: `%s`\n", escapeMarkdown(currentHuman)))
 		b.WriteString("• Previous Price: `首次上链`\n")
 	} else {
 		previousPrice := parseBigInt(prev.Price)
-		previousHuman := formatWithDecimals(previousPrice, alert.Decimals)
 		delta := new(big.Int).Sub(current, previousPrice)
 		deltaHuman := formatWithDecimals(delta, alert.Decimals)
 		percentHuman := formatPercentage(delta, previousPrice)
-		aprHuman := formatAPR(delta, previousPrice, prev.ObservedAt, time.Unix(alert.ObservedAt, 0).UTC())
+		aprHuman := formatAPR(delta, previousPrice, prev.ObservedAt, currentTime)
+		elapsedHuman := formatElapsedDuration(prev.ObservedAt, currentTime)
 
-		b.WriteString(fmt.Sprintf("• Old Price: `%s`\n", escapeMarkdown(previousHuman)))
-		b.WriteString(fmt.Sprintf("• New Price: `%s`\n", escapeMarkdown(currentHuman)))
-		b.WriteString(fmt.Sprintf("• Change: `%s`\n", escapeMarkdown(deltaHuman)))
+		b.WriteString(fmt.Sprintf("• Price: `%s`\n", escapeMarkdown(currentHuman)))
+		changeLine := fmt.Sprintf("• Change: `%s`", escapeMarkdown(deltaHuman))
 		if percentHuman != "" {
-			b.WriteString(fmt.Sprintf("• Change%%: `%s`\n", escapeMarkdown(percentHuman)))
+			changeLine = fmt.Sprintf("%s `%s`", changeLine, escapeMarkdown(percentHuman))
 		}
+		b.WriteString(changeLine + "\n")
 		if aprHuman != "" {
 			b.WriteString(fmt.Sprintf("• APR: `%s`\n", escapeMarkdown(aprHuman)))
+		}
+		if elapsedHuman != "" {
+			b.WriteString(fmt.Sprintf("• Interval: `%s`\n", escapeMarkdown(elapsedHuman)))
 		}
 	}
 
@@ -213,4 +217,17 @@ func formatAPR(delta, previous *big.Int, prevTime, currentTime time.Time) string
 	}
 
 	return fmt.Sprintf("%+.2f%%", value*100)
+}
+
+func formatElapsedDuration(prevTime, currentTime time.Time) string {
+	if currentTime.Before(prevTime) {
+		return ""
+	}
+	elapsed := currentTime.Sub(prevTime)
+	days := int(elapsed / (24 * time.Hour))
+	elapsed -= time.Duration(days) * 24 * time.Hour
+	hours := int(elapsed / time.Hour)
+	elapsed -= time.Duration(hours) * time.Hour
+	minutes := int(elapsed / time.Minute)
+	return fmt.Sprintf("%d天%d小时%d分钟", days, hours, minutes)
 }
